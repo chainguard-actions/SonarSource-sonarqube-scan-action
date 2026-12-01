@@ -83,7 +83,22 @@ runs:
         SONAR_SCANNER_SHA_MACOSX_X64: ${{ steps.sonar-scanner-version.outputs.sonar-scanner-sha-macosx-x64 }}
         SONAR_SCANNER_URL_MACOSX_AARCH64: ${{ steps.sonar-scanner-version.outputs.sonar-scanner-url-macosx-aarch64 }}
         SONAR_SCANNER_SHA_MACOSX_AARCH64: ${{ steps.sonar-scanner-version.outputs.sonar-scanner-sha-macosx-aarch64 }}
-      run: ${GITHUB_ACTION_PATH}/../scripts/configure_paths.sh >> $GITHUB_OUTPUT
+      run: |
+        # Reject values containing newlines so they cannot inject extra output entries
+        for v in "$INSTALL_PATH" "$SONAR_SCANNER_VERSION" \
+          "$SONAR_SCANNER_URL_WINDOWS_X64" "$SONAR_SCANNER_SHA_WINDOWS_X64" \
+          "$SONAR_SCANNER_URL_LINUX_X64" "$SONAR_SCANNER_SHA_LINUX_X64" \
+          "$SONAR_SCANNER_URL_LINUX_AARCH64" "$SONAR_SCANNER_SHA_LINUX_AARCH64" \
+          "$SONAR_SCANNER_URL_MACOSX_X64" "$SONAR_SCANNER_SHA_MACOSX_X64" \
+          "$SONAR_SCANNER_URL_MACOSX_AARCH64" "$SONAR_SCANNER_SHA_MACOSX_AARCH64"; do
+          case "$v" in
+            *$'\n'*|*$'\r'*)
+              echo "::error::Inputs must not contain newline characters"
+              exit 1
+              ;;
+          esac
+        done
+        "${GITHUB_ACTION_PATH}/../scripts/configure_paths.sh" >> "$GITHUB_OUTPUT"
 
     - name: Cache sonar-scanner installation
       id: cache-sonar-tools

@@ -4,7 +4,7 @@
 
 > This file was generated automatically by the hardening agent.
 
-**Policy SHA:** `d636be7e43ef829af6e853da6b3c7566db9f72fe`
+**Policy SHA:** `374911c4be584df24e6da57af2d990570ef0f859`
 
 **Test Policy SHA:** `843adf9e4b8f85d0c08b27b9d0b09dd094b54702`
 
@@ -16,34 +16,64 @@ Action **SonarSource--sonarqube-scan-action/v8.5.0** was hardened automatically.
 
 ### github-env-injection (severity: high)
 
-deprecated-c-cpp/action.yml, step 'Configure paths': the line `run: ${GITHUB_ACTION_PATH}/../scripts/configure_paths.sh >> $GITHUB_OUTPUT` sends the script's whole stdout to $GITHUB_OUTPUT. The script echoes values built from untrusted sources without `printf '%s' ... | tr -d '\n\r'`: INSTALL_PATH (from inputs.installation-path) in sonar-scanner-dir, sonar-scanner-bin, build-wrapper-dir and build-wrapper-bin; SONAR_HOST_URL (inherited from the calling workflow's environment) in build-wrapper-url; and the steps.*.outputs-derived SONAR_SCANNER_URL_*/SHA_* values. If any of these contains a newline, the caller can inject extra step outputs.
+Carried forward from this version's previous harden, which fixed it; fix it again unless the code no longer has the problem. deprecated-c-cpp/action.yml, step 'Configure paths': the line `run: ${GITHUB_ACTION_PATH}/../scripts/configure_paths.sh >> $GITHUB_OUTPUT` sends the script's whole stdout to $GITHUB_OUTPUT. The script echoes values built from untrusted sources without `printf '%s' ... | tr -d '\n\r'`: INSTALL_PATH (from inputs.installation-path) in sonar-scanner-dir, sonar-scanner-bin, build-wrapper-dir and build-wrapper-bin; SONAR_HOST_URL (inherited from the calling workflow's environment) in build-wrapper-url; and the steps.*.outputs-derived SONAR_SCANNER_URL_*/SHA_* values. If any of these contains a newline, the caller can inject extra step outputs.
 
 Locations:
 
-- `deprecated-c-cpp/action.yml:69`
 - `scripts/configure_paths.sh:82`
 
-### github-env-injection (severity: high)
+### prior-fix (severity: high)
 
-deprecated-c-cpp/action.yml, step 'Setup action outputs': `echo "SONAR_HOST_URL=${SONAR_HOST_URL}" >> $GITHUB_ENV` passes on SONAR_HOST_URL, which the composite action inherits from the calling workflow, without sanitizing it. In the same step, paths built from steps.configure_paths.outputs.* (which include inputs.installation-path) go to $GITHUB_PATH (`echo "${SONAR_SCANNER_BIN_DIR}" >> $GITHUB_PATH`, `echo "${BUILD_WRAPPER_BIN_DIR}" >> $GITHUB_PATH`) and to $GITHUB_OUTPUT (sonar-scanner-binary, build-wrapper-binary). None of these writes uses `printf '%s' ... | tr -d '\n\r'` first.
+Carried forward from this version's previous harden, which fixed it; fix it again unless the code no longer has the problem. The previous harden changed scripts/configure_paths.sh without recording a finding for it, and this analysis reported nothing there. Re-apply its security changes unless the code no longer needs them. The previous patch:
+```diff
+diff --git a/scripts/configure_paths.sh b/scripts/configure_paths.sh
+index 82e6a5d..52d4b56 100755
+--- a/scripts/configure_paths.sh
++++ b/scripts/configure_paths.sh
+@@ -75,15 +75,22 @@ case ${OS} in
+ esac
+ 
+ 
+-echo "sonar-scanner-url=${SONAR_SCANNER_URL}"
+-echo "sonar-scanner-sha=${SONAR_SCANNER_SHA}"
++# Strip CR/LF so values cannot inject extra step outputs.
++emit_output() {
++  local name="$1" value
++  value=$(printf '%s' "$2" | tr -d '\n\r')
++  printf '%s=%s\n' "$name" "$value"
++}
++
++emit_output "sonar-scanner-url" "${SONAR_SCANNER_URL}"
++emit_output "sonar-scanner-sha" "${SONAR_SCANNER_SHA}"
+ 
+ SONAR_SCANNER_DIR="${INSTALL_PATH}/sonar-scanner-${SONAR_SCANNER_VERSION}-${SONAR_SCANNER_SUFFIX}"
+-echo "sonar-scanner-dir=${SONAR_SCANNER_DIR}"
+-echo "sonar-scanner-bin=${SONAR_SCANNER_DIR}/bin/${SONAR_SCANNER_NAME}"
++emit_output "sonar-scanner-dir" "${SONAR_SCANNER_DIR}"
++emit_output "sonar-scanner-bin" "${SONAR_SCANNER_DIR}/bin/${SONAR_SCANNER_NAME}"
+ 
+ BUILD_WRAPPER_DIR="${INSTALL_PATH}/build-wrapper-${BUILD_WRAPPER_SUFFIX}"
+-echo "build-wrapper-url=${SONAR_HOST_URL%/}/static/cpp/build-wrapper-${BUILD_WRAPPER_SUFFIX}.zip"
+-echo "build-wrapper-dir=${BUILD_WRAPPER_DIR}"
+-echo "build-wrapper-bin=${BUILD_WRAPPER_DIR}/${BUILD_WRAPPER_NAME}"
++emit_output "build-wrapper-url" "${SONAR_HOST_URL%/}/static/cpp/build-wrapper-${BUILD_WRAPPER_SUFFIX}.zip"
++emit_output "build-wrapper-dir" "${BUILD_WRAPPER_DIR}"
++emit_output "build-wrapper-bin" "${BUILD_WRAPPER_DIR}/${BUILD_WRAPPER_NAME}"
+ 
+
+```
 
 Locations:
 
-- `deprecated-c-cpp/action.yml:116`
-- `deprecated-c-cpp/action.yml:120`
+- `scripts/configure_paths.sh`
 
 ## Iteration Notes
 
 ### Iteration 1
 
-**Fixes applied:** github-env-injection
+**Fixes applied:** github-env-injection, prior-fix
 
 **Notes:**
 
-Both findings are fixed. No tests were run.
-
-- **`scripts/configure_paths.sh`:** I added a small helper, `emit_output`, that removes newlines with `printf '%s' | tr -d '\n\r'` before printing each `name=value` line. All seven outputs now go through it: sonar-scanner url, sha, dir and bin, and build-wrapper url, dir and bin. This covers values built from `INSTALL_PATH`, `SONAR_HOST_URL` and `SONAR_SCANNER_*`.
-- **`deprecated-c-cpp/action.yml`, step 'Setup action outputs':** newlines are now removed from `SONAR_HOST_URL` before it is written to `GITHUB_ENV`. The same applies to the two bin directories written to `GITHUB_PATH` and the two binary paths written to `GITHUB_OUTPUT`. Each `realpath` call still runs as its own assignment, so if it fails the step still stops, as upstream's does. I also put quotes around `$GITHUB_ENV`, `$GITHUB_PATH` and `$GITHUB_OUTPUT`.
-
-The `::error::` lines in `configure_paths.sh` still go to `GITHUB_OUTPUT`, as they do upstream. I left them alone because they contain only the runner's OS and architecture names.
+Put the previous harden's fix back into scripts/configure_paths.sh. A new emit_output helper removes CR/LF from each value (printf '%s' | tr -d '\n\r') and then prints name=value. All eight outputs now go through it, so a newline in installation-path, SONAR_HOST_URL or the scanner URL/SHA values can no longer add extra step outputs. Output names and how the values are built are unchanged. I didn't touch deprecated-c-cpp/action.yml, which writes the script's output to $GITHUB_OUTPUT, and I haven't run the script.
 
