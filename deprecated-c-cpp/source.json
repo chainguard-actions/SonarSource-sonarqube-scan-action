@@ -5,9 +5,8 @@
   "path": "deprecated-c-cpp",
   "commit_sha": "e805d875275f728fac1885b413934be6d7c63f65",
   "url": "https://github.com/SonarSource/sonarqube-scan-action",
-  "policy_sha": "d636be7e43ef829af6e853da6b3c7566db9f72fe",
+  "policy_sha": "374911c4be584df24e6da57af2d990570ef0f859",
   "test_policy_sha": "843adf9e4b8f85d0c08b27b9d0b09dd094b54702",
   "test_agent_version": "2",
-  "harden_agent_version": "2",
-  "dependency_fingerprint": "sha256:47da382e2f7260be163724589fdb55d9d4e9e4a70528658afe44ac999043538a"
+  "harden_agent_version": "2"
 }
